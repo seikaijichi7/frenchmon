@@ -24,9 +24,9 @@ Each question starts at **100 points**. Three hints unlock strictly in order and
 | --- | --- | --- |
 | First type | −20 | Primary type |
 | Second type | −30 | Secondary type, or “No second type” |
-| Silhouette | −50 | Official artwork as a silhouette |
+| Silhouette | −40 | Official artwork as a silhouette |
 
-A fully hinted answer is worth **0 points**. Hint costs only reduce the points available for that question; a wrong or skipped answer always earns 0, never negative. Hints do not break the correct-answer streak. For single-type Pokémon, the second hint still costs 30 points and reveals that there is no second type.
+A fully hinted answer is worth **10 points**. Hint costs only reduce the points available for that question; a wrong or skipped answer always earns 0, never negative. Hints do not break the correct-answer streak. For single-type Pokémon, the second hint still costs 30 points and reveals that there is no second type.
 
 ## Run locally
 
