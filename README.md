@@ -2,7 +2,7 @@
 
 A dark-mode Pokémon quiz: you are shown the **French** name and have to name the Pokémon in **English** — with autocomplete, official artwork on reveal, and both a six-question round and an endless mode.
 
-**Live site:** enable GitHub Pages (see below) and it will be at `https://<username>.github.io/<repo>/`.
+**Live site:** <https://seikaijichi7.github.io/frenchmon/>
 
 ## Features
 
