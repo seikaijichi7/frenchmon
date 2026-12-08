@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#070a0f">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="A dark-mode Pokémon quiz: guess the English name from the French name. Six-question and endless modes, with autocomplete.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="PokéMots — Name that Pokémon in English">
+  <meta property="og:description" content="From Bulbizarre to Pêchaminus: guess the English Pokémon name from its French name, with autocomplete.">
+  <title>PokéMots — Name that Pokémon in English</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div class="backdrop" aria-hidden="true">
+    <span class="orb orb--one"></span>
+    <span class="orb orb--two"></span>
+  </div>
+
+  <header class="site-header">
+    <a class="brand" href="./" aria-label="PokéMots home">
+      <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true">
+        <circle cx="32" cy="32" r="29" fill="#ffcb05" stroke="#070a0f" stroke-width="4"/>
+        <path d="M3 32h18a11 11 0 0 0 22 0h18" fill="none" stroke="#070a0f" stroke-width="5"/>
+        <circle cx="32" cy="32" r="9.5" fill="#070a0f"/>
+        <circle cx="32" cy="32" r="5.5" fill="#f4f7fb"/>
+        <circle cx="32" cy="32" r="2.2" fill="#ffcb05"/>
+      </svg>
+      <span>Poké<span class="brand-accent">Mots</span></span>
+    </a>
+
+    <div class="header-stats" id="header-stats" hidden>
+      <div class="stat" title="Correct answers this round">
+        <span class="stat-label">Score</span>
+        <strong id="stat-score">0</strong>
+      </div>
+      <div class="stat" id="streak-stat" title="Current streak">
+        <span class="stat-label">Streak</span>
+        <strong id="stat-streak">0</strong>
+      </div>
+      <button type="button" class="btn btn--ghost btn--sm" id="end-quiz">End quiz</button>
+    </div>
+  </header>
+
+  <main id="main">
+    <p class="sr-only" id="live-region" aria-live="polite"></p>
+
+    <!-- SETUP -->
+    <section id="screen-setup" class="screen" aria-labelledby="setup-title">
+      <div class="hero">
+        <p class="eyebrow"><span class="dot"></span> French → English</p>
+        <h1 id="setup-title">Guess the Pokémon<br>from its <span class="accent">French name.</span></h1>
+        <p class="lede">Bulbizarre is Bulbasaur. Dracaufeu is Charizard. Test yourself against every Pokémon — autocomplete included.</p>
+      </div>
+
+      <div class="card setup-card">
+        <div class="field">
+          <span class="field-label" id="mode-label">Round type</span>
+          <div class="mode-grid" role="radiogroup" aria-labelledby="mode-label">
+            <button type="button" class="mode-card is-active" data-mode="quick" role="radio" aria-checked="true">
+              <span class="mode-icon" aria-hidden="true">6</span>
+              <span class="mode-body">
+                <strong>Quick round</strong>
+                <span>Six Pokémon. One score.</span>
+              </span>
+              <span class="mode-check" aria-hidden="true">✓</span>
+            </button>
+            <button type="button" class="mode-card" data-mode="endless" role="radio" aria-checked="false">
+              <span class="mode-icon" aria-hidden="true">∞</span>
+              <span class="mode-body">
+                <strong>Endless mode</strong>
+                <span>Keep going until you stop.</span>
+              </span>
+              <span class="mode-check" aria-hidden="true">✓</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-head">
+            <span class="field-label" id="gen-label">Generations</span>
+            <button type="button" class="text-btn" id="select-all">All selected</button>
+          </div>
+          <div class="chips" id="generation-chips" role="group" aria-labelledby="gen-label"></div>
+        </div>
+
+        <label class="toggle-row">
+          <span class="toggle-copy">
+            <strong>Hide identical names</strong>
+            <span class="toggle-desc">Skip Pokémon like Pikachu, whose French and English names are the same.</span>
+          </span>
+          <input type="checkbox" class="switch" id="skip-identical">
+          <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+        </label>
+
+        <div class="alert" id="data-error" role="alert" hidden>
+          Could not load the Pokémon data. If you opened this file directly, run a local web server instead.
+        </div>
+
+        <div class="setup-foot">
+          <div class="best">
+            <span>Best streak</span>
+            <strong id="best-streak">0</strong>
+          </div>
+          <button type="button" class="btn btn--primary btn--lg" id="start-btn" disabled>
+            Loading Pokémon…
+          </button>
+        </div>
+      </div>
+
+      <p class="setup-note" id="pool-summary">1,025 Pokémon · official French names · autocomplete on</p>
+    </section>
+
+    <!-- QUIZ -->
+    <section id="screen-quiz" class="screen" aria-labelledby="question-name" hidden>
+      <div class="quiz-wrap">
+        <div class="quiz-top">
+          <div class="round-info">
+            <span id="round-label">Quick round</span>
+            <span class="sep" aria-hidden="true">·</span>
+            <span id="round-progress">Question 1 of 6</span>
+          </div>
+          <span class="mode-tag" id="mode-tag">6 questions</span>
+        </div>
+
+        <div class="progress" id="progress-wrap" aria-hidden="true">
+          <span class="progress-fill" id="progress-fill"></span>
+        </div>
+
+        <div class="card quiz-card">
+          <div class="question-view" id="question-view">
+            <div class="question-heading">
+              <p class="eyebrow eyebrow--plain">French name</p>
+              <h2 class="question-name" id="question-name">—</h2>
+            </div>
+            <p class="question-hint">What is this Pokémon called in English?</p>
+
+            <form class="answer-form" id="answer-form" autocomplete="off" novalidate>
+              <div class="combobox" id="combobox">
+                <svg class="search-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/>
+                  <path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+                <label class="sr-only" for="answer-input">English Pokémon name</label>
+                <input
+                  id="answer-input"
+                  name="answer"
+                  type="text"
+                  placeholder="Type the English name…"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded="false"
+                  aria-controls="suggestions"
+                  aria-activedescendant=""
+                  spellcheck="false"
+                  autocapitalize="off"
+                  autocorrect="off"
+                >
+                <div class="suggestions" id="suggestions" role="listbox" aria-label="Pokémon suggestions" hidden></div>
+              </div>
+              <button type="submit" class="btn btn--primary" id="submit-btn">Guess</button>
+            </form>
+
+            <div class="question-actions">
+              <button type="button" class="text-btn" id="skip-btn">Skip this one</button>
+              <span class="muted small hide-sm">Type a few letters, then use ↑ ↓</span>
+            </div>
+          </div>
+
+          <div class="reveal" id="reveal-view" hidden>
+            <div class="reveal-art" id="reveal-art">
+              <div class="art-skeleton" id="art-skeleton" aria-hidden="true">
+                <svg viewBox="0 0 64 64">
+                  <circle cx="32" cy="32" r="28" fill="none" stroke="currentColor" stroke-width="3"/>
+                  <path d="M4 32h17a11 11 0 0 0 22 0h17" fill="none" stroke="currentColor" stroke-width="3"/>
+                  <circle cx="32" cy="32" r="8" fill="none" stroke="currentColor" stroke-width="3"/>
+                </svg>
+              </div>
+              <img id="reveal-img" alt="" decoding="async">
+            </div>
+
+            <div class="reveal-info">
+              <span class="badge" id="result-badge">Correct!</span>
+              <p class="reveal-label">The answer</p>
+              <h2 class="reveal-name" id="reveal-name">—</h2>
+              <p class="reveal-fr" id="reveal-fr"></p>
+              <div class="meta-chips">
+                <span id="reveal-dex"></span>
+                <span id="reveal-gen"></span>
+              </div>
+              <p class="reveal-note" id="reveal-note"></p>
+              <button type="button" class="btn btn--primary" id="next-btn">Next Pokémon <span aria-hidden="true">→</span></button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SUMMARY -->
+    <section id="screen-summary" class="screen" aria-labelledby="summary-title" hidden>
+      <div class="summary-wrap">
+        <div class="summary-hero">
+          <p class="eyebrow"><span class="dot"></span> Round complete</p>
+          <h1 id="summary-title" tabindex="-1">Très bien!</h1>
+          <p class="lede" id="summary-sub"></p>
+        </div>
+
+        <div class="summary-stats">
+          <div class="card score-card">
+            <span>Correct</span>
+            <strong id="summary-score">0</strong>
+            <small id="summary-total">of 6</small>
+          </div>
+          <div class="card score-card">
+            <span>Accuracy</span>
+            <strong id="summary-accuracy">0%</strong>
+            <small>this round</small>
+          </div>
+          <div class="card score-card">
+            <span>Best streak</span>
+            <strong id="summary-streak">0</strong>
+            <small>this round</small>
+          </div>
+        </div>
+
+        <div class="card missed-card" id="missed-card">
+          <div class="missed-head">
+            <h2>Missed Pokémon</h2>
+            <span class="muted small" id="missed-count"></span>
+          </div>
+          <div id="missed-body"></div>
+        </div>
+
+        <div class="summary-actions">
+          <button type="button" class="btn btn--primary btn--lg" id="play-again">Play again</button>
+          <button type="button" class="btn btn--ghost btn--lg" id="change-settings">Change settings</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>Fan-made quiz. Pokémon and character names are trademarks of Nintendo, Game Freak, and Creatures.<br>
+    Names via <a href="https://pokeapi.co/" target="_blank" rel="noopener noreferrer">PokeAPI</a> · artwork © their respective owners.</p>
+  </footer>
+</body>
+</html>
