@@ -18,6 +18,12 @@ const GEN_NAMES = Object.fromEntries(GENERATIONS.map((g) => [g.gen, g.name]));
 const QUICK_ROUND_SIZE = 6;
 const BEST_STREAK_KEY = 'pokemots:best-streak';
 const MAX_SUGGESTIONS = 8;
+const BASE_POINTS = 100;
+const HINTS = [
+  { label: 'First type', cost: 20 },
+  { label: 'Second type', cost: 30 },
+  { label: 'Silhouette', cost: 50 },
+];
 
 const $ = (id) => document.getElementById(id);
 
@@ -55,6 +61,11 @@ const els = {
   suggestions: $('suggestions'),
   submitBtn: $('submit-btn'),
   skipBtn: $('skip-btn'),
+  hintCards: [0, 1, 2].map((index) => $(`hint-card-${index}`)),
+  hintBodies: [0, 1, 2].map((index) => $(`hint-body-${index}`)),
+  hintCosts: [0, 1, 2].map((index) => $(`hint-cost-${index}`)),
+  pointsPill: $('points-pill'),
+  pointsValue: $('points-value'),
 
   revealView: $('reveal-view'),
   artSkeleton: $('art-skeleton'),
@@ -64,11 +75,14 @@ const els = {
   revealFr: $('reveal-fr'),
   revealDex: $('reveal-dex'),
   revealGen: $('reveal-gen'),
+  revealPoints: $('reveal-points'),
   revealNote: $('reveal-note'),
   nextBtn: $('next-btn'),
 
   summaryTitle: $('summary-title'),
   summarySub: $('summary-sub'),
+  summaryPoints: $('summary-points'),
+  summaryPointsTotal: $('summary-points-total'),
   summaryScore: $('summary-score'),
   summaryTotal: $('summary-total'),
   summaryAccuracy: $('summary-accuracy'),
@@ -93,9 +107,12 @@ const state = {
   current: null,
   answered: 0,
   correct: 0,
+  points: 0,
   streak: 0,
   bestRoundStreak: 0,
   allTimeBest: readBestStreak(),
+  hintsUsed: 0,
+  hintsRevealed: 0,
   missed: [],
   revealed: false,
   suggestions: [],
@@ -122,6 +139,50 @@ const spriteUrl = (id) =>
   `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`;
 
 const dexNumber = (id) => `#${String(id).padStart(4, '0')}`;
+
+function pointsRemaining() {
+  const penalty = HINTS.slice(0, state.hintsRevealed).reduce(
+    (total, hint) => total + hint.cost,
+    0,
+  );
+  return Math.max(0, BASE_POINTS - penalty);
+}
+
+function typeChip(type) {
+  const chip = document.createElement('span');
+  chip.className = `type-chip type-chip--${type.toLowerCase()}`;
+  chip.textContent = type;
+  return chip;
+}
+
+function hintRevealContent(index) {
+  const types = state.current?.types ?? [];
+
+  if (index === 0 && types[0]) {
+    return typeChip(types[0]);
+  }
+
+  if (index === 1) {
+    if (types[1]) return typeChip(types[1]);
+
+    const none = document.createElement('span');
+    none.className = 'hint-single';
+    none.textContent = 'No second type';
+    return none;
+  }
+
+  const wrap = document.createElement('span');
+  wrap.className = 'hint-silhouette';
+
+  const image = document.createElement('img');
+  image.id = 'hint-silhouette-img';
+  image.alt = 'Pokémon silhouette';
+  image.decoding = 'async';
+  image.src = artworkUrl(state.current.id);
+
+  wrap.append(image);
+  return wrap;
+}
 
 function shuffle(items) {
   for (let i = items.length - 1; i > 0; i -= 1) {
@@ -219,7 +280,7 @@ function updateSettingsUI() {
     } else if (poolSize === 0) {
       els.poolSummary.textContent = 'That combination leaves no Pokémon — try adding a generation.';
     } else {
-      els.poolSummary.textContent = `${poolSize.toLocaleString('en-US')} Pokémon in this pool · official French names · autocomplete on`;
+      els.poolSummary.textContent = `${poolSize.toLocaleString('en-US')} Pokémon in this pool · official French names · hints cost points`;
     }
   }
 }
@@ -279,8 +340,11 @@ function startRound() {
   state.pool = pool;
   state.answered = 0;
   state.correct = 0;
+  state.points = 0;
   state.streak = 0;
   state.bestRoundStreak = 0;
+  state.hintsUsed = 0;
+  state.hintsRevealed = 0;
   state.missed = [];
   state.current = null;
   state.revealed = false;
@@ -327,6 +391,7 @@ function nextQuestion() {
   }
 
   state.revealed = false;
+  state.hintsRevealed = 0;
   state.suggestions = [];
   state.activeIndex = -1;
   closeSuggestions();
@@ -346,6 +411,7 @@ function nextQuestion() {
 
   updateProgress();
   updateHeaderStats();
+  renderHints();
   els.input.focus({ preventScroll: true });
 }
 
@@ -371,7 +437,7 @@ function updateProgress() {
 }
 
 function updateHeaderStats() {
-  els.statScore.textContent = state.correct;
+  els.statScore.textContent = state.points.toLocaleString('en-US');
   els.statStreak.textContent = state.streak;
   els.streakStat.classList.toggle('is-hot', state.streak >= 3);
 }
@@ -400,10 +466,13 @@ function skipQuestion() {
 function revealAnswer({ correct, guess }) {
   if (!state.current) return;
 
+  const earned = correct ? pointsRemaining() : 0;
+
   state.revealed = true;
   state.answered += 1;
 
   if (correct) {
+    state.points += earned;
     state.correct += 1;
     state.streak += 1;
     state.bestRoundStreak = Math.max(state.bestRoundStreak, state.streak);
@@ -425,10 +494,10 @@ function revealAnswer({ correct, guess }) {
 
   updateHeaderStats();
   updateProgress();
-  showReveal(correct, guess);
+  showReveal(correct, guess, earned);
 }
 
-function showReveal(correct, guess) {
+function showReveal(correct, guess, earned = 0) {
   const pokemon = state.current;
 
   els.questionView.hidden = true;
@@ -441,6 +510,8 @@ function showReveal(correct, guess) {
   els.revealFr.textContent = pokemon.fr;
   els.revealDex.textContent = dexNumber(pokemon.id);
   els.revealGen.textContent = `Gen ${pokemon.generation} · ${GEN_NAMES[pokemon.generation]}`;
+  els.revealPoints.textContent = correct && earned > 0 ? `+${earned} pts` : '0 pts';
+  els.revealPoints.className = `meta-points${correct && earned > 0 ? ' is-earned' : ''}`;
 
   if (correct) {
     els.revealNote.textContent =
@@ -475,7 +546,9 @@ function showReveal(correct, guess) {
     : 'Next Pokémon <span aria-hidden="true">→</span>';
 
   announce(
-    `${correct ? 'Correct.' : 'Not quite.'} ${pokemon.en} is the English name for ${pokemon.fr}.`,
+    `${correct ? 'Correct.' : 'Not quite.'} ${pokemon.en} is the English name for ${pokemon.fr}. ${
+      earned > 0 ? `You earned ${earned} points.` : 'No points this time.'
+    }`,
   );
 
   prefetchNext();
@@ -496,6 +569,83 @@ function shakeInput() {
   els.combobox.classList.add('is-invalid');
   window.setTimeout(() => els.combobox.classList.remove('is-invalid'), 500);
   els.input.focus();
+}
+
+/* Hints ------------------------------------------------------------------- */
+
+function renderHints() {
+  if (!state.current) return;
+
+  const remaining = pointsRemaining();
+  els.pointsValue.textContent = String(remaining);
+  els.pointsPill.classList.toggle('is-zero', remaining === 0);
+
+  HINTS.forEach((hint, index) => {
+    const card = els.hintCards[index];
+    const body = els.hintBodies[index];
+    const cost = els.hintCosts[index];
+    if (!card || !body) return;
+
+    const used = index < state.hintsRevealed;
+    const available = !state.revealed && index === state.hintsRevealed;
+    const locked = !state.revealed && index > state.hintsRevealed;
+
+    card.disabled = !available;
+    card.classList.toggle('is-used', used);
+    card.classList.toggle('is-locked', locked);
+    card.classList.toggle('is-next', available);
+
+    if (used) {
+      if (cost) cost.hidden = true;
+      body.replaceChildren(hintRevealContent(index));
+      return;
+    }
+
+    if (cost) cost.hidden = false;
+    body.replaceChildren();
+
+    const cta = document.createElement('span');
+    cta.className = 'hint-cta';
+    if (available) {
+      cta.textContent = 'Reveal';
+    } else if (state.revealed) {
+      cta.textContent = 'Not used';
+      cta.classList.add('hint-locked');
+    } else {
+      cta.textContent = 'Locked';
+      cta.classList.add('hint-locked');
+    }
+
+    body.append(cta);
+  });
+}
+
+function hintResultText(index) {
+  const types = state.current?.types ?? [];
+
+  if (index === 0) return types[0] ? `First type: ${types[0]}.` : 'First type revealed.';
+  if (index === 1) return types[1] ? `Second type: ${types[1]}.` : 'No second type.';
+  return 'Silhouette revealed.';
+}
+
+function applyHint(index) {
+  if (state.revealed || !state.current) return;
+  if (index !== state.hintsRevealed || index >= HINTS.length) return;
+
+  state.hintsRevealed += 1;
+  state.hintsUsed += 1;
+  renderHints();
+
+  announce(
+    `${hintResultText(index)} This question is now worth ${pointsRemaining()} points.`,
+  );
+
+  const nextCard = els.hintCards[index + 1];
+  if (nextCard && !nextCard.disabled) {
+    nextCard.focus({ preventScroll: true });
+  } else {
+    els.input.focus({ preventScroll: true });
+  }
 }
 
 /* Autocomplete ------------------------------------------------------------ */
@@ -658,6 +808,8 @@ function showSummary() {
 
   const total = state.answered;
   const accuracy = total ? Math.round((state.correct / total) * 100) : 0;
+  const maxPoints = total * BASE_POINTS;
+  const hintsUsed = state.hintsUsed - (state.revealed ? 0 : state.hintsRevealed);
 
   let title = 'Keep training!';
   if (total === 0) title = 'No answers yet';
@@ -665,14 +817,26 @@ function showSummary() {
   else if (accuracy >= 80) title = 'Très bien!';
   else if (accuracy >= 50) title = 'Pas mal!';
 
+  const hintsNote =
+    hintsUsed === 0
+      ? 'without using hints'
+      : `using ${hintsUsed} hint${hintsUsed === 1 ? '' : 's'}`;
+
   els.summaryTitle.textContent = title;
   els.summarySub.textContent =
     state.mode === 'quick'
-      ? `You named ${state.correct} of ${total} Pokémon${
-          total === state.quickTotal ? ' in this quick round' : ' before ending the round'
-        }.`
-      : `You named ${state.correct} Pokémon across ${total} question${total === 1 ? '' : 's'}.`;
+      ? `You named ${state.correct} of ${total} Pokémon and scored ${state.points} points ${
+          total === state.quickTotal ? 'in this quick round' : 'before ending the round'
+        } ${hintsNote}.`
+      : `You named ${state.correct} Pokémon and scored ${state.points} points across ${total} question${
+          total === 1 ? '' : 's'
+        } ${hintsNote}.`;
 
+  els.summaryPoints.textContent = state.points;
+  els.summaryPointsTotal.textContent =
+    state.mode === 'quick'
+      ? `of ${maxPoints.toLocaleString('en-US')} possible`
+      : `in ${total} question${total === 1 ? '' : 's'}`;
   els.summaryScore.textContent = state.correct;
   els.summaryTotal.textContent =
     state.mode === 'quick' ? `of ${total}` : `in ${total} questions`;
@@ -818,6 +982,10 @@ function bindEvents() {
   });
 
   els.skipBtn.addEventListener('click', skipQuestion);
+
+  els.hintCards.forEach((card, index) => {
+    card.addEventListener('click', () => applyHint(index));
+  });
 
   els.nextBtn.addEventListener('click', () => {
     nextQuestion();

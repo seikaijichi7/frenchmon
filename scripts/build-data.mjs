@@ -1,10 +1,13 @@
 /**
- * Regenerates data/pokemon.json from PokeAPI's official species-name data.
+ * Regenerates data/pokemon.json from PokeAPI's official species-name and type data.
  *
  * The Bulbapedia "List of French Pokémon names" page is protected by
  * Cloudflare and rejects automated requests, so we use PokeAPI's copy of the
  * official game translations, which contains the same names (verified against
  * Bulbapedia samples such as Bulbizarre -> Bulbasaur).
+ *
+ * Types come from the same repository's CSV export and are attached to each
+ * species' default form in slot order (primary type first).
  *
  * Run: node scripts/build-data.mjs
  */
@@ -12,8 +15,11 @@ import { writeFile, mkdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const CSV_URL =
-  'https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/pokemon_species_names.csv';
+const CSV_BASE = 'https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/';
+const NAMES_CSV = `${CSV_BASE}pokemon_species_names.csv`;
+const POKEMON_CSV = `${CSV_BASE}pokemon.csv`;
+const TYPES_CSV = `${CSV_BASE}types.csv`;
+const POKEMON_TYPES_CSV = `${CSV_BASE}pokemon_types.csv`;
 
 const LANG_FR = 5;
 const LANG_EN = 9;
@@ -32,6 +38,7 @@ const GENERATIONS = [
 ];
 
 const generationOf = (id) => GENERATIONS.find((g) => id >= g.from && id <= g.to).gen;
+const titleCase = (value) => value.charAt(0).toUpperCase() + value.slice(1);
 
 /** Minimal CSV row splitter: trims spaces and unquotes simple fields. */
 function parseCsvLine(line) {
@@ -63,39 +70,101 @@ function parseCsvLine(line) {
   return fields;
 }
 
-const response = await fetch(CSV_URL);
-if (!response.ok) {
-  throw new Error(`Failed to fetch ${CSV_URL}: ${response.status} ${response.statusText}`);
+/** Fetches a CSV export and returns an array of row objects keyed by header. */
+async function fetchCsv(url) {
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`Failed to fetch ${url}: ${response.status} ${response.statusText}`);
+  }
+
+  const [headerLine, ...lines] = (await response.text()).split(/\r?\n/);
+  const header = parseCsvLine(headerLine);
+
+  return lines
+    .filter((line) => line.trim())
+    .map((line) => {
+      const values = parseCsvLine(line);
+      return Object.fromEntries(header.map((key, index) => [key, values[index] ?? '']));
+    });
 }
 
-const lines = (await response.text()).split(/\r?\n/);
+const [nameRows, pokemonRows, typeRows, pokemonTypeRows] = await Promise.all([
+  fetchCsv(NAMES_CSV),
+  fetchCsv(POKEMON_CSV),
+  fetchCsv(TYPES_CSV),
+  fetchCsv(POKEMON_TYPES_CSV),
+]);
+
+/* Names ------------------------------------------------------------------ */
+
 const byId = new Map();
 
-for (const line of lines.slice(1)) {
-  if (!line.trim()) continue;
-  const [idRaw, langRaw, name] = parseCsvLine(line);
-  const id = Number(idRaw);
-  const lang = Number(langRaw);
+for (const row of nameRows) {
+  const id = Number(row.pokemon_species_id);
+  const lang = Number(row.local_language_id);
   if (!Number.isInteger(id) || id < 1 || id > MAX_SPECIES) continue;
   if (lang !== LANG_FR && lang !== LANG_EN) continue;
 
   const entry = byId.get(id) ?? { id };
-  entry[lang === LANG_FR ? 'fr' : 'en'] = name;
+  entry[lang === LANG_FR ? 'fr' : 'en'] = row.name;
   byId.set(id, entry);
 }
 
+/* Types ------------------------------------------------------------------ */
+
+// Each species can have many forms; the quiz uses the default form.
+const defaultPokemonBySpecies = new Map();
+for (const row of pokemonRows) {
+  if (row.is_default === '1') {
+    defaultPokemonBySpecies.set(Number(row.species_id), Number(row.id));
+  }
+}
+
+const typeNameById = new Map(typeRows.map((row) => [Number(row.id), row.identifier]));
+
+const typesByPokemon = new Map();
+for (const row of pokemonTypeRows) {
+  const pokemonId = Number(row.pokemon_id);
+  const list = typesByPokemon.get(pokemonId) ?? [];
+  list.push({
+    slot: Number(row.slot),
+    name: typeNameById.get(Number(row.type_id)),
+  });
+  typesByPokemon.set(pokemonId, list);
+}
+
+/* Assemble --------------------------------------------------------------- */
+
 const pokemon = [];
+let singleType = 0;
+let dualType = 0;
 
 for (let id = 1; id <= MAX_SPECIES; id += 1) {
   const entry = byId.get(id);
   if (!entry?.fr || !entry?.en) {
     throw new Error(`Missing French or English name for species #${id}`);
   }
+
+  const defaultId = defaultPokemonBySpecies.get(id);
+  const types = (typesByPokemon.get(defaultId) ?? [])
+    .sort((a, b) => a.slot - b.slot)
+    .map((type) => type.name)
+    .filter(Boolean)
+    .map(titleCase);
+
+  if (types.length === 0) {
+    throw new Error(`Missing type data for species #${id}`);
+  }
+
+  if (types.length === 1) singleType += 1;
+  else dualType += 1;
+
   pokemon.push({
     id,
     fr: entry.fr,
     en: entry.en,
     generation: generationOf(id),
+    types,
   });
 }
 
@@ -103,4 +172,6 @@ const outFile = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'data', '
 await mkdir(dirname(outFile), { recursive: true });
 await writeFile(outFile, `${JSON.stringify(pokemon)}\n`);
 
-console.log(`Wrote ${pokemon.length} Pokémon to ${outFile}`);
+console.log(
+  `Wrote ${pokemon.length} Pokémon (${singleType} single-type, ${dualType} dual-type) to ${outFile}`,
+);

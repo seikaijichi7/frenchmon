@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#070a0f">
   <meta name="color-scheme" content="dark">
-  <meta name="description" content="A dark-mode Pokémon quiz: guess the English name from the French name. Six-question and endless modes, with autocomplete.">
+  <meta name="description" content="A dark-mode Pokémon quiz: guess the English name from the French name. Six-question and endless modes, autocomplete, and point-costing hints.">
   <meta property="og:type" content="website">
   <meta property="og:title" content="PokéMots — Name that Pokémon in English">
-  <meta property="og:description" content="From Bulbizarre to Pêchaminus: guess the English Pokémon name from its French name, with autocomplete.">
+  <meta property="og:description" content="From Bulbizarre to Pêchaminus: guess the English Pokémon name from its French name, with autocomplete and three progressive hints.">
   <title>PokéMots — Name that Pokémon in English</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -38,8 +38,8 @@
     </a>
 
     <div class="header-stats" id="header-stats" hidden>
-      <div class="stat" title="Correct answers this round">
-        <span class="stat-label">Score</span>
+      <div class="stat" title="Points earned this round">
+        <span class="stat-label">Points</span>
         <strong id="stat-score">0</strong>
       </div>
       <div class="stat" id="streak-stat" title="Current streak">
@@ -61,7 +61,7 @@
       <div class="hero">
         <p class="eyebrow"><span class="dot"></span> French → English</p>
         <h1 id="setup-title">Guess the Pokémon<br>from its <span class="accent">French name.</span></h1>
-        <p class="lede">Bulbizarre is Bulbasaur. Dracaufeu is Charizard. Test yourself against every Pokémon — autocomplete included.</p>
+        <p class="lede">Bulbizarre is Bulbasaur. Dracaufeu is Charizard. Test yourself against every Pokémon — autocomplete and point-costing hints included.</p>
       </div>
 
       <div class="card setup-card">
@@ -172,6 +172,41 @@
               <button type="submit" class="btn btn--primary" id="submit-btn">Guess</button>
             </form>
 
+            <div class="hint-bar" id="hint-bar">
+              <div class="hint-head">
+                <span class="hint-title">
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M9.2 18h5.6M10.3 21h3.4M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.2 1.1 2V16h5v-.2c0-.8.4-1.5 1.1-2A6 6 0 0 0 12 3Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                  Need a nudge?
+                </span>
+                <span class="points-pill" id="points-pill">Worth <strong id="points-value">100</strong> pts</span>
+              </div>
+              <div class="hint-grid">
+                <button type="button" class="hint-card" id="hint-card-0">
+                  <span class="hint-card-head">
+                    <span class="hint-card-name">First type</span>
+                    <span class="hint-cost" id="hint-cost-0">−20 pts</span>
+                  </span>
+                  <span class="hint-card-body" id="hint-body-0"></span>
+                </button>
+                <button type="button" class="hint-card" id="hint-card-1">
+                  <span class="hint-card-head">
+                    <span class="hint-card-name">Second type</span>
+                    <span class="hint-cost" id="hint-cost-1">−30 pts</span>
+                  </span>
+                  <span class="hint-card-body" id="hint-body-1"></span>
+                </button>
+                <button type="button" class="hint-card" id="hint-card-2">
+                  <span class="hint-card-head">
+                    <span class="hint-card-name">Silhouette</span>
+                    <span class="hint-cost" id="hint-cost-2">−50 pts</span>
+                  </span>
+                  <span class="hint-card-body" id="hint-body-2"></span>
+                </button>
+              </div>
+            </div>
+
             <div class="question-actions">
               <button type="button" class="text-btn" id="skip-btn">Skip this one</button>
               <span class="muted small hide-sm">Type a few letters, then use ↑ ↓</span>
@@ -196,6 +231,7 @@
               <h2 class="reveal-name" id="reveal-name">—</h2>
               <p class="reveal-fr" id="reveal-fr"></p>
               <div class="meta-chips">
+                <span class="meta-points" id="reveal-points"></span>
                 <span id="reveal-dex"></span>
                 <span id="reveal-gen"></span>
               </div>
@@ -217,6 +253,11 @@
         </div>
 
         <div class="summary-stats">
+          <div class="card score-card">
+            <span>Points</span>
+            <strong id="summary-points">0</strong>
+            <small id="summary-points-total">of 600 possible</small>
+          </div>
           <div class="card score-card">
             <span>Correct</span>
             <strong id="summary-score">0</strong>
