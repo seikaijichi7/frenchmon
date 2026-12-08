@@ -22,7 +22,7 @@ const BASE_POINTS = 100;
 const HINTS = [
   { label: 'First type', cost: 20 },
   { label: 'Second type', cost: 30 },
-  { label: 'Silhouette', cost: 50 },
+  { label: 'Silhouette', cost: 40 },
 ];
 
 const $ = (id) => document.getElementById(id);
